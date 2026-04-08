@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CHECKLIST</title>
+    <style>
+        /* 스타일 (디자인) 영역 */
+        body {
+            font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+            margin: 0;
+            padding: 10px;
+            background-color: #f5f5f5;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 1.2rem;
+            color: #333;
+            margin-bottom: 15px;
+        }
+
+        /* 컨트롤 버튼 영역 */
+        .controls {
+            display: flex;
+            justify-content: space-between; /* 양쪽 정렬 */
+            align-items: center;
+            margin-bottom: 10px;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background-color: #f5f5f5;
+            padding: 5px 0;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        /* 일괄 선택 영역 스타일 */
+        .batch-area {
+            display: flex;
+            gap: 5px;
+        }
+
+        .batch-input {
+            width: 60px;
+            padding: 5px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            text-align: center;
+        }
+
+        .batch-btn {
+            background-color: #4CAF50; /* 초록색 */
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 5px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .reset-btn {
+            background-color: #ff6b6b; /* 빨간색 */
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 5px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        /* 그리드 레이아웃: 한 줄에 5개 */
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 6px;
+            padding-bottom: 30px;
+        }
+
+        /* 개별 아이템 디자인 */
+        .item {
+            background-color: white;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 8px 2px;
+            height: 70px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+            transition: all 0.2s;
+        }
+
+        .item.checked {
+            background-color: #e3f2fd;
+            border-color: #2196f3;
+        }
+
+        /* 숫자 (메모 버튼 역할) */
+        .number-label {
+            font-size: 1rem;
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: #555;
+            cursor: pointer;
+            width: 100%;
+            text-align: center;
+            position: relative;
+        }
+
+        /* 메모가 있을 때 표시 */
+        .has-memo .number-label::after {
+            content: '📝';
+            font-size: 0.6rem;
+            position: absolute;
+            top: -5px;
+            right: 2px;
+        }
+
+        /* 체크박스 디자인 */
+        input[type="checkbox"] {
+            transform: scale(1.5); /* 체크박스 크기 키움 */
+            margin: 0;
+            cursor: pointer;
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>CHECKLIST</h1>
+    
+    <div class="controls">
+        <div class="batch-area">
+            <input type="number" id="rangeInput" class="batch-input" placeholder="번호" min="1" max="100">
+            <button class="batch-btn" onclick="checkRange()">~까지 선택</button>
+        </div>
+
+        <button class="reset-btn" onclick="resetAll()">전체 해제</button>
+    </div>
+
+    <div class="grid-container" id="checklistGrid">
+        </div>
+
+    <script>
+        // 기능 (로직) 영역
+        const grid = document.getElementById('checklistGrid');
+        const STORAGE_KEY = 'my_checklist_data_v1';
+
+        // 데이터 불러오기 (없으면 빈 객체 생성)
+        let savedData = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+
+        // 1부터 100까지 아이템 생성
+        function renderGrid() {
+            grid.innerHTML = ''; // 초기화
+            for (let i = 1; i <= 100; i++) {
+                createItem(i);
+            }
+        }
+
+        function createItem(num) {
+            const itemData = savedData[num] || { checked: false, memo: '' };
+            
+            const div = document.createElement('div');
+            div.className = `item ${itemData.checked ? 'checked' : ''} ${itemData.memo ? 'has-memo' : ''}`;
+            
+            // 숫자 부분 (클릭 시 메모)
+            const label = document.createElement('div');
+            label.className = 'number-label';
+            label.innerText = num;
+            label.onclick = () => editMemo(num);
+
+            // 체크박스 부분
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = itemData.checked;
+            checkbox.onchange = (e) => toggleCheck(num, e.target.checked);
+
+            div.appendChild(label);
+            div.appendChild(checkbox);
+            grid.appendChild(div);
+        }
+
+        // 체크박스 토글 기능
+        function toggleCheck(num, isChecked) {
+            if (!savedData[num]) savedData[num] = { memo: '' };
+            savedData[num].checked = isChecked;
+            saveAndRender();
+        }
+
+        // --- [추가된 기능] 1부터 N까지 일괄 선택 ---
+        function checkRange() {
+            const input = document.getElementById('rangeInput');
+            const limit = parseInt(input.value);
+
+            // 유효성 검사
+            if (isNaN(limit) || limit < 1 || limit > 100) {
+                alert('1에서 100 사이의 숫자를 입력해주세요.');
+                return;
+            }
+
+            if(confirm(`1번부터 ${limit}번까지 모두 체크하시겠습니까?`)) {
+                for (let i = 1; i <= limit; i++) {
+                    // 데이터 객체가 없으면 생성 (메모가 지워지지 않도록 주의)
+                    if (!savedData[i]) {
+                        savedData[i] = { checked: false, memo: '' };
+                    }
+                    // 체크 상태를 true로 설정
+                    savedData[i].checked = true;
+                }
+                saveAndRender();
+                input.value = ''; // 입력창 초기화
+            }
+        }
+        // ------------------------------------------
+
+        // 메모 편집 기능
+        function editMemo(num) {
+            const currentMemo = savedData[num]?.memo || '';
+            const newMemo = prompt(`${num}번 항목의 메모를 입력하세요:`, currentMemo);
+            
+            if (newMemo !== null) { // 취소 버튼을 누르지 않았다면
+                if (!savedData[num]) savedData[num] = { checked: false };
+                savedData[num].memo = newMemo;
+                saveAndRender();
+            }
+        }
+
+        // 전체 해제 기능
+        function resetAll() {
+            if (confirm('정말로 모든 체크와 메모를 초기화하시겠습니까?')) {
+                savedData = {};
+                localStorage.removeItem(STORAGE_KEY);
+                renderGrid();
+            }
+        }
+
+        // 저장 및 화면 갱신
+        function saveAndRender() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(savedData));
+            renderGrid();
+        }
+
+        // 최초 실행
+        renderGrid();
+    </script>
+</body>
+</html>
